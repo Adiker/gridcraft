@@ -1,0 +1,155 @@
+name: GridCraft PR 3431 Arch and Flatpak
+
+on:
+  push:
+    branches: [codex/pr-3431-arch-flatpak]
+    paths: [.github/workflows/pr-3431-arch-flatpak.yml]
+
+permissions:
+  contents: read
+
+env:
+  GRIDCRAFT_SOURCE_SHA: 895adb411c67eaa3f2cd812cc4232cd352458cb4
+  GRIDCRAFT_TARBALL: gridcraft-0.20.0-linux-x86_64.tar.gz
+
+jobs:
+  build:
+    name: Build Linux x86_64 from the merge
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: "0"
+      CRAFT_FONTS_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.GRIDCRAFT_SOURCE_SHA }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GRIDCRAFT_SOURCE_SHA"
+      - uses: storytold/craft-common-actions/actions/checkout-craft-fonts@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+        with:
+          ref: 37827adc41fd165f9a9234ac40f94dbad353aa69
+      - uses: storytold/craft-common-actions/actions/checkout-craft-i18n@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+      - uses: storytold/craft-common-actions/actions/install-linux-deps@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+      - id: rust
+        uses: storytold/craft-common-actions/actions/rust-channel@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+      - uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+          targets: ${{ steps.rust.outputs.targets }}
+          components: ${{ steps.rust.outputs.components }}
+      - name: Build and verify the release tarball
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+        run: |
+          packaging/linux/package.sh --formats tar
+          target/release/gridcraft-cli eval '=SUM(1,2,3)'
+          test -s "dist/release/$GRIDCRAFT_TARBALL"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gridcraft-linux-x86_64-package-input-895adb41
+          path: dist/release/${{ env.GRIDCRAFT_TARBALL }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  arch:
+    name: Arch Linux x86_64
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: gridcraft-linux-x86_64-package-input-895adb41
+      - uses: storytold/craft-common-actions/actions/install-nfpm@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+        with:
+          deb-arch: amd64
+          nfpm-version: "2.48.0"
+      - name: Package for pacman
+        run: |
+          set -euo pipefail
+          mkdir -p stage out
+          tar -xzf "$GRIDCRAFT_TARBALL" -C stage --strip-components=1
+          test -x stage/bin/gridcraft
+          test -x stage/bin/gridcraft-cli
+          cat > nfpm-arch.yaml <<'ARCH_CONFIG'
+          name: gridcraft
+          arch: amd64
+          platform: linux
+          version: 0.20.0
+          release: 1
+          homepage: https://getartcraft.com/apps/gridcraft
+          license: MIT OR Apache-2.0
+          description: GridCraft spreadsheet and headless CLI
+          depends:
+            - glibc
+            - gcc-libs
+            - libxkbcommon
+            - vulkan-icd-loader
+          contents:
+            - src: stage/bin/gridcraft
+              dst: /usr/bin/gridcraft
+              file_info: { mode: 0755 }
+            - src: stage/bin/gridcraft-cli
+              dst: /usr/bin/gridcraft-cli
+              file_info: { mode: 0755 }
+            - src: stage/share/
+              dst: /usr/share/
+              type: tree
+          ARCH_CONFIG
+          package=gridcraft-0.20.0-1-x86_64.pkg.tar.zst
+          nfpm package --config nfpm-arch.yaml --packager archlinux --target "out/$package"
+          (
+            cd out
+            tar --zstd -tf "$package" > package-files.txt
+            grep -Eq '(^|/)\.PKGINFO$' package-files.txt
+            grep -Eq '(^|/)usr/bin/gridcraft$' package-files.txt
+            grep -Eq '(^|/)usr/bin/gridcraft-cli$' package-files.txt
+            sha256sum "$package" > SHA256SUMS
+          )
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gridcraft-arch-linux-x86_64-895adb41
+          path: |
+            out/*.pkg.tar.zst
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  flatpak:
+    name: Flatpak x86_64
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.GRIDCRAFT_SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: gridcraft-linux-x86_64-package-input-895adb41
+          path: dist/release
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils librsvg2-common
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build and smoke-test the Flatpak bundle
+        run: |
+          packaging/linux/flatpak-bundle.sh
+          cd dist/release
+          bundle=gridcraft-0.20.0-linux-x86_64.flatpak
+          test -s "$bundle"
+          sha256sum "$bundle" > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gridcraft-flatpak-x86_64-895adb41
+          path: |
+            dist/release/*.flatpak
+            dist/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
