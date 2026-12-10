@@ -1,0 +1,61 @@
+name: GridCraft PR 3431 release build
+
+on:
+  push:
+    branches: [codex/pr-3431-release-build]
+    paths: [.github/workflows/pr-3431-release-build.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Linux x86_64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: "0"
+      CRAFT_FONTS_REQUIRED: "1"
+    steps:
+      - name: Check out the merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 895adb411c67eaa3f2cd812cc4232cd352458cb4
+          persist-credentials: false
+      - name: Verify the source revision
+        run: test "$(git rev-parse HEAD)" = 895adb411c67eaa3f2cd812cc4232cd352458cb4
+      - uses: storytold/craft-common-actions/actions/checkout-craft-fonts@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+        with:
+          ref: 37827adc41fd165f9a9234ac40f94dbad353aa69
+      - uses: storytold/craft-common-actions/actions/checkout-craft-i18n@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+      - uses: storytold/craft-common-actions/actions/install-linux-deps@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+      - id: rust
+        uses: storytold/craft-common-actions/actions/rust-channel@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
+      - uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+          targets: ${{ steps.rust.outputs.targets }}
+          components: ${{ steps.rust.outputs.components }}
+      - name: Build and package GridCraft
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+        run: packaging/linux/package.sh
+      - name: Verify the packages and smoke-test the CLI
+        run: |
+          set -euo pipefail
+          test -s dist/release/gridcraft-0.20.0-linux-x86_64.AppImage
+          test -s dist/release/gridcraft-0.20.0-linux-x86_64.deb
+          test -s dist/release/gridcraft-0.20.0-linux-x86_64.rpm
+          test -s dist/release/gridcraft-0.20.0-linux-x86_64.tar.gz
+          target/release/gridcraft-cli eval '=SUM(1,2,3)'
+          (
+            cd dist/release
+            sha256sum ./*.AppImage ./*.deb ./*.rpm ./*.tar.gz > SHA256SUMS
+          )
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gridcraft-0.20.0-linux-x86_64-895adb41
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
