@@ -67,6 +67,8 @@ pub struct Tokens {
     /// Behind the pages in Page Layout view.
     pub desk: Color32,
     pub gridline: Color32,
+    /// Normal view's dashed page breaks.
+    pub page_break: Color32,
     pub header_bg: Color32,
     pub header_text: Color32,
     pub header_line: Color32,
@@ -251,6 +253,8 @@ pub struct SheetColors {
     pub drag_outline: Color32,
     /// The outline where a moved range will land.
     pub move_outline: Color32,
+    /// Normal view's dashed page breaks.
+    pub normal_page_break: Color32,
     /// Page Break Preview: shade outside the print area, break lines, "Page N" watermark.
     pub page_outside: Color32,
     pub page_break: Color32,
@@ -290,6 +294,7 @@ impl SheetColors {
         handle_halo: Color32::WHITE,
         drag_outline: Color32::from_gray(90),
         move_outline: Color32::from_gray(110),
+        normal_page_break: rgb(0x616161),
         page_outside: Color32::from_black_alpha(70),
         page_break: rgb(0x2E6FD8),
         page_watermark: Color32::from_black_alpha(45),
@@ -335,6 +340,7 @@ impl SheetColors {
         handle_halo: rgb(0x333333),
         drag_outline: rgb(0xC8C8C8),
         move_outline: rgb(0xC8C8C8),
+        normal_page_break: rgb(0xA0A0A0),
         page_outside: Color32::from_black_alpha(120),
         page_break: rgb(0x6FA3F5),
         page_watermark: Color32::from_rgba_premultiplied(70, 70, 70, 70),
@@ -443,6 +449,7 @@ impl Tokens {
             grid_bg: sheet.grid_bg,
             desk: pick(dark, Color32::from_rgb(0xDE, 0xDE, 0xDE), Color32::from_rgb(0x3A, 0x3A, 0x3A)),
             gridline: sheet.gridline,
+            page_break: sheet.normal_page_break,
             header_bg: pick(dark, Color32::from_rgb(0xF8, 0xF8, 0xF8), Color32::from_rgb(0x30, 0x30, 0x30)),
             header_text: pick(dark, Color32::from_rgb(0x42, 0x42, 0x42), Color32::from_rgb(0xCC, 0xCC, 0xCC)),
             header_line: pick(dark, Color32::from_rgb(0xD6, 0xD6, 0xD6), Color32::from_rgb(0x45, 0x45, 0x45)),
@@ -798,7 +805,8 @@ mod contrast_tests {
         add("trace error arrow on sheet", t.sheet_trace_error, t.grid_bg, GLYPH);
         add("fill-drag outline on sheet", t.sheet_drag_outline, t.grid_bg, GLYPH);
         add("move outline on sheet", t.sheet_move_outline, t.grid_bg, GLYPH);
-        add("page-break line on sheet", t.sheet_page_break, t.grid_bg, GLYPH);
+        add("normal-view page-break line on sheet", t.page_break, t.grid_bg, GLYPH);
+        add("preview page-break line on sheet", t.sheet_page_break, t.grid_bg, GLYPH);
         add("fill-handle fill on its halo", t.sel_border, t.sheet_handle_halo, GLYPH);
         // The macro step editor: breakpoint dots in the gutter, error markers, the current step.
         add("breakpoint on window", t.breakpoint, t.window, GLYPH);
