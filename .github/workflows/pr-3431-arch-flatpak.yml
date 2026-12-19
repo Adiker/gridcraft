@@ -3,13 +3,12 @@ name: GridCraft PR 3431 Arch and Flatpak
 on:
   push:
     branches: [codex/pr-3431-arch-flatpak]
-    paths: [.github/workflows/pr-3431-arch-flatpak.yml]
 
 permissions:
   contents: read
 
 env:
-  GRIDCRAFT_SOURCE_SHA: 895adb411c67eaa3f2cd812cc4232cd352458cb4
+  GRIDCRAFT_SOURCE_SHA: ${{ github.sha }}
   GRIDCRAFT_TARBALL: gridcraft-0.20.0-linux-x86_64.tar.gz
 
 jobs:
@@ -47,7 +46,7 @@ jobs:
           test -s "dist/release/$GRIDCRAFT_TARBALL"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: gridcraft-linux-x86_64-package-input-895adb41
+          name: gridcraft-linux-x86_64-package-input-${{ env.GRIDCRAFT_SOURCE_SHA }}
           path: dist/release/${{ env.GRIDCRAFT_TARBALL }}
           if-no-files-found: error
           retention-days: 7
@@ -61,7 +60,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: gridcraft-linux-x86_64-package-input-895adb41
+          name: gridcraft-linux-x86_64-package-input-${{ env.GRIDCRAFT_SOURCE_SHA }}
       - uses: storytold/craft-common-actions/actions/install-nfpm@15254bef2c16bd2ab9b93eb7ae11df4ded0d7dea
         with:
           deb-arch: amd64
@@ -110,7 +109,7 @@ jobs:
           )
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: gridcraft-arch-linux-x86_64-895adb41
+          name: gridcraft-arch-linux-x86_64-${{ env.GRIDCRAFT_SOURCE_SHA }}
           path: |
             out/*.pkg.tar.zst
             out/SHA256SUMS
@@ -130,7 +129,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: gridcraft-linux-x86_64-package-input-895adb41
+          name: gridcraft-linux-x86_64-package-input-${{ env.GRIDCRAFT_SOURCE_SHA }}
           path: dist/release
       - name: Install Flatpak tooling
         run: |
@@ -146,7 +145,7 @@ jobs:
           sha256sum "$bundle" > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: gridcraft-flatpak-x86_64-895adb41
+          name: gridcraft-flatpak-x86_64-${{ env.GRIDCRAFT_SOURCE_SHA }}
           path: |
             dist/release/*.flatpak
             dist/release/SHA256SUMS
